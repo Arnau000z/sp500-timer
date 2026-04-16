@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SP500 Investment Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#09090b; --bg2:#111114; --bg3:#18181c; --bg4:#1e1e24;
+    --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.13);
+    --text:#e8e8ea; --text2:#8a8a96; --text3:#52525e;
+    --green:#00c27a; --green-bg:rgba(0,194,122,0.08); --green-border:rgba(0,194,122,0.25);
+    --red:#f04040; --red-bg:rgba(240,64,64,0.08); --red-border:rgba(240,64,64,0.25);
+    --amber:#f0a020; --amber-bg:rgba(240,160,32,0.1); --amber-border:rgba(240,160,32,0.3);
+    --radius:8px; --radius-lg:14px;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'JetBrains Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;font-size:13px;line-height:1.6;}
+  body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px);pointer-events:none;z-index:1000;}
+  .layout{max-width:1280px;margin:0 auto;padding:0 24px 60px;}
+
+  header{display:flex;align-items:center;justify-content:space-between;padding:22px 0 18px;border-bottom:1px solid var(--border);margin-bottom:24px;}
+  .logo{display:flex;align-items:center;gap:12px;}
+  .logo-mark{width:34px;height:34px;border-radius:8px;background:var(--amber);display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:14px;color:#000;}
+  .logo-text h1{font-family:'Syne',sans-serif;font-size:16px;font-weight:700;letter-spacing:-0.02em;}
+  .logo-text p{font-size:10px;color:var(--text3);margin-top:1px;letter-spacing:0.06em;text-transform:uppercase;}
+  .header-right{display:flex;align-items:center;gap:10px;}
+  #live-clock{font-size:11px;color:var(--text3);}
+  .btn-primary{background:var(--amber);color:#000;border:none;border-radius:var(--radius);padding:8px 18px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.15s;white-space:nowrap;}
+  .btn-primary:hover{background:#ffb833;}
+  .btn-primary:disabled{background:var(--bg3);color:var(--text3);cursor:not-allowed;}
+  .btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border2);border-radius:var(--radius);padding:7px 14px;font-family:'JetBrains Mono',monospace;font-size:11px;cursor:pointer;transition:all 0.15s;}
+  .btn-ghost:hover{color:var(--text);background:var(--bg3);}
+
+  .api-panel{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px;}
+  .api-panel.hidden{display:none;}
+  .api-input{flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:7px 12px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;outline:none;}
+  .api-input:focus{border-color:var(--amber);}
+  .api-input::placeholder{color:var(--text3);}
+  .api-status{font-size:10px;white-space:nowrap;}
+  .api-status.ok{color:var(--green);}
+  .api-status.missing{color:var(--red);}
+
+  .signal-box{border-radius:var(--radius-lg);padding:26px 30px;margin-bottom:20px;border:1px solid;display:flex;align-items:center;justify-content:space-between;gap:24px;}
+  .signal-box.green{background:rgba(0,194,122,0.06);border-color:var(--green-border);}
+  .signal-box.amber{background:rgba(240,160,32,0.06);border-color:var(--amber-border);}
+  .signal-box.red{background:rgba(240,64,64,0.06);border-color:var(--red-border);}
+  .signal-left{flex:1;}
+  .signal-label{font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text3);margin-bottom:8px;}
+  .signal-title{font-family:'Syne',sans-serif;font-size:30px;font-weight:800;letter-spacing:-0.02em;line-height:1;}
+  .signal-box.green .signal-title{color:var(--green);}
+  .signal-box.amber .signal-title{color:var(--amber);}
+  .signal-box.red   .signal-title{color:var(--red);}
+  .signal-reasons{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;}
+  .signal-reason{font-size:11px;color:var(--text2);padding:3px 10px;background:var(--bg3);border-radius:4px;border:1px solid var(--border);}
+  .signal-right{text-align:right;flex-shrink:0;}
+  .signal-amount-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;}
+  .signal-amount{font-family:'Syne',sans-serif;font-size:40px;font-weight:800;letter-spacing:-0.03em;line-height:1;}
+  .signal-box.green .signal-amount{color:var(--green);}
+  .signal-box.amber .signal-amount{color:var(--amber);}
+  .signal-box.red   .signal-amount{color:var(--red);}
+  .signal-amount-sub{font-size:11px;color:var(--text3);margin-top:4px;}
+
+  .metrics-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:20px;}
+  .metric-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px 16px;}
+  .metric-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;}
+  .metric-value{font-size:22px;font-weight:600;font-family:'Syne',sans-serif;color:var(--text);line-height:1;}
+  .metric-value.positive{color:var(--green);}
+  .metric-value.negative{color:var(--red);}
+  .metric-value.amber{color:var(--amber);}
+  .metric-sub{font-size:10px;color:var(--text3);margin-top:5px;}
+
+  .two-col{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-bottom:18px;}
+  .three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;margin-bottom:18px;}
+  .panel{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px;}
+  .panel-title{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.09em;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  .chart-wrap{position:relative;width:100%;height:220px;}
+
+  .calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .cal-day-header{font-size:9px;color:var(--text3);text-align:center;padding:3px 0;}
+  .cal-day{aspect-ratio:1;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;border:1px solid transparent;}
+  .cal-empty{background:transparent;}
+  .cal-past{background:var(--bg3);color:var(--text3);}
+  .cal-good{background:var(--green-bg);color:var(--green);border-color:var(--green-border);}
+  .cal-bad{background:var(--red-bg);color:var(--red);border-color:var(--red-border);}
+  .cal-neutral{background:var(--bg3);color:var(--text2);}
+  .cal-today{outline:2px solid var(--amber);outline-offset:1px;}
+  .cal-best{background:rgba(0,194,122,0.2);color:var(--green);border-color:rgba(0,194,122,0.45);}
+  .cal-avoid{background:rgba(240,64,64,0.15);color:var(--red);border-color:rgba(240,64,64,0.4);}
+  .cal-legend{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;}
+  .cal-legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3);}
+  .cal-legend-dot{width:8px;height:8px;border-radius:2px;}
+
+  .pattern-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);}
+  .pattern-row:last-child{border-bottom:none;}
+  .pattern-period{font-size:11px;color:var(--text2);width:88px;flex-shrink:0;}
+  .pattern-bar-wrap{flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;}
+  .pattern-bar{height:100%;border-radius:3px;}
+  .pattern-val{font-size:11px;font-weight:500;width:52px;text-align:right;flex-shrink:0;}
+  .positive{color:var(--green);}
+  .negative{color:var(--red);}
+
+  .tech-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+  .tech-item{background:var(--bg3);border-radius:var(--radius);padding:8px 10px;}
+  .tech-label{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:0.06em;}
+  .tech-value{font-size:13px;font-weight:500;margin-top:2px;}
+
+  .news-item{padding:8px 0;border-bottom:1px solid var(--border);}
+  .news-item:last-child{border-bottom:none;}
+  .news-title{font-size:12px;color:var(--text);line-height:1.5;}
+  .news-meta{font-size:10px;margin-top:3px;display:flex;align-items:center;gap:6px;}
+  .dot{width:5px;height:5px;border-radius:50%;display:inline-block;}
+
+  .rec-box{background:var(--bg3);border-radius:var(--radius-lg);border:1px solid var(--border2);padding:16px;border-left:3px solid var(--green);margin-bottom:12px;}
+  .rec-box.warn{border-left-color:var(--amber);}
+  .rec-box.danger{border-left-color:var(--red);}
+  .rec-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:7px;}
+  .rec-text{font-size:12px;color:var(--text);line-height:1.8;}
+  .days-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;}
+  .day-pill{padding:3px 10px;border-radius:5px;font-size:11px;font-weight:500;}
+  .day-pill.good{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
+  .day-pill.bad{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
+  .day-pill.today{outline:1px solid var(--amber);}
+
+  .spinner{width:22px;height:22px;border:2px solid var(--border2);border-top-color:var(--amber);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 10px;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .fade-up{animation:fadeUp 0.4s ease both;}
+  .error-banner{background:var(--red-bg);border:1px solid var(--red-border);border-radius:var(--radius);padding:10px 14px;font-size:11px;color:var(--red);margin-bottom:12px;}
+
+  footer{border-top:1px solid var(--border);padding-top:18px;margin-top:36px;display:flex;align-items:center;justify-content:space-between;}
+  .footer-text{font-size:10px;color:var(--text3);line-height:1.7;}
+  .footer-links{display:flex;gap:14px;}
+  .footer-links a{font-size:10px;color:var(--text3);text-decoration:none;}
+  .footer-links a:hover{color:var(--text2);}
+
+  @media(max-width:1000px){.two-col,.three-col{grid-template-columns:1fr;}.metrics-row{grid-template-columns:repeat(3,1fr);}}
+  @media(max-width:600px){.metrics-row{grid-template-columns:repeat(2,1fr);}.signal-box{flex-direction:column;}.signal-right{text-align:left;}}
+  ::-webkit-scrollbar{width:5px;} ::-webkit-scrollbar-track{background:var(--bg);} ::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:3px;}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">ST</div>
+    <div class="logo-text">
+      <h1>SP500 Investment Timer</h1>
+      <p>DCA · Interés compuesto · Datos reales 1928–hoy</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="live-clock"></span>
+    <button class="btn-ghost" onclick="toggleApiPanel()">⚙ API Key</button>
+    <button class="btn-primary" id="mainBtn" onclick="runAll()">↻ Actualizar todo</button>
+  </div>
+</header>
+
+<div class="api-panel hidden" id="apiPanel">
+  <span style="font-size:11px;color:var(--text2);white-space:nowrap">Anthropic API Key</span>
+  <input type="password" class="api-input" id="apiKeyInput" placeholder="sk-ant-api03-..." oninput="saveApiKey(this.value)"/>
+  <span class="api-status" id="apiStatus">⬤ No configurada</span>
+  <button class="btn-ghost" onclick="toggleApiPanel()">Cerrar</button>
+</div>
+
+<div id="signalBox" class="signal-box amber fade-up">
+  <div class="signal-left">
+    <div class="signal-label">Señal DCA · interés compuesto</div>
+    <div class="signal-title" id="signalTitle">Cargando datos...</div>
+    <div class="signal-reasons" id="signalReasons"></div>
+  </div>
+  <div class="signal-right">
+    <div class="signal-amount-label">Inversión sugerida</div>
+    <div class="signal-amount" id="signalAmount">—</div>
+    <div class="signal-amount-sub" id="signalAmountSub">base mensual: 400€</div>
+  </div>
+</div>
+
+<div class="metrics-row">
+  <div class="metric-card"><div class="metric-label">S&P 500 ahora</div><div class="metric-value" id="m-price">—</div><div class="metric-sub" id="m-price-sub">cargando...</div></div>
+  <div class="metric-card"><div class="metric-label">Caída 3 días</div><div class="metric-value" id="m-3d">—</div><div class="metric-sub" id="m-3d-sub">vs hace 3 sesiones</div></div>
+  <div class="metric-card"><div class="metric-label">Caída 1 mes</div><div class="metric-value" id="m-1m">—</div><div class="metric-sub" id="m-1m-sub">vs hace 30 días</div></div>
+  <div class="metric-card"><div class="metric-label">RSI (14)</div><div class="metric-value" id="m-rsi">—</div><div class="metric-sub" id="m-rsi-sub">—</div></div>
+  <div class="metric-card"><div class="metric-label">Señal día</div><div class="metric-value" id="m-day" style="font-size:15px;padding-top:3px">—</div><div class="metric-sub" id="m-day-sub">histórico</div></div>
+</div>
+
+<div class="two-col">
+  <div class="panel fade-up">
+    <div class="panel-title">
+      S&P 500 — últimos 30 días (Yahoo Finance)
+      <span id="chartStatus" style="color:var(--text3);font-size:10px">cargando...</span>
+    </div>
+    <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
+    <div style="display:flex;gap:16px;margin-top:8px;flex-wrap:wrap">
+      <span style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3)"><span style="width:12px;height:3px;background:var(--green);display:inline-block;border-radius:2px"></span>S&P 500</span>
+      <span style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text3)"><span style="width:12px;height:2px;background:var(--amber);display:inline-block;border-radius:2px"></span>Media 20d</span>
+    </div>
+  </div>
+  <div class="panel fade-up">
+    <div class="panel-title"><span id="calTitle">Abril 2026</span><span id="calStatus" style="font-size:10px;color:var(--text3)">histórico</span></div>
+    <div class="calendar-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--green)"></div>Buen entry</div>
+      <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--red)"></div>Evitar</div>
+      <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--amber)"></div>Hoy</div>
+    </div>
+  </div>
+</div>
+
+<div class="three-col">
+  <div class="panel fade-up">
+    <div class="panel-title">Retorno medio real por día del mes <span style="font-size:10px;color:var(--text3)">1928–hoy</span></div>
+    <div style="position:relative;width:100%;height:150px;"><canvas id="domChart"></canvas></div>
+    <div style="margin-top:14px" id="patternTable"></div>
+  </div>
+
+  <div class="panel fade-up">
+    <div class="panel-title">Indicadores técnicos <span id="techDate" style="font-size:10px;color:var(--text3)"></span></div>
+    <div class="tech-grid" id="techGrid"><div style="grid-column:1/-1;padding:16px;text-align:center;color:var(--text3);font-size:11px">Cargando...</div></div>
+    <div style="margin-top:14px">
+      <div class="panel-title" style="margin-bottom:10px">Análisis IA <span id="analysisTs" style="font-size:10px;color:var(--text3)"></span></div>
+      <div id="analysisText" style="font-size:11px;color:var(--text2);line-height:1.8"><div style="text-align:center;padding:12px;color:var(--text3)">Configura tu API Key y pulsa "Actualizar todo"</div></div>
+    </div>
+  </div>
+
+  <div class="panel fade-up">
+    <div class="panel-title">Recomendación IA</div>
+    <div id="recommendationBox"><div style="text-align:center;padding:16px;color:var(--text3);font-size:11px">Aparecerá tras el análisis IA</div></div>
+    <div style="margin-top:14px">
+      <div class="panel-title" style="margin-bottom:10px">Noticias <span id="newsTs" style="font-size:10px;color:var(--text3)"></span></div>
+      <div id="newsItems"><div style="text-align:center;padding:12px;color:var(--text3);font-size:11px">—</div></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-text">SP500 Investment Timer · Yahoo Finance + análisis propio 1928–hoy · Solo informativo, no es asesoramiento financiero</div>
+  <div class="footer-links"><a href="/data/analysis.json" target="_blank">Ver JSON</a></div>
+</footer>
+</div>
+
+<script>
+let historicalData=null, liveprices=null, domChart=null, priceChart=null;
+const BASE=400;
+
+window.onload=async()=>{
+  initClock(); initApiKey();
+  await Promise.all([loadHistoricalData(),loadLivePrices()]);
+  computeSignal();
+};
+
+function initClock(){
+  const t=()=>document.getElementById('live-clock').textContent=new Date().toLocaleString('es-ES',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  t();setInterval(t,1000);
+}
+function initApiKey(){
+  const k=localStorage.getItem('anthropic_api_key')||'';
+  if(k){document.getElementById('apiKeyInput').value=k;document.getElementById('apiStatus').textContent='⬤ Configurada';document.getElementById('apiStatus').className='api-status ok';}
+}
+function saveApiKey(v){
+  localStorage.setItem('anthropic_api_key',v.trim());
+  document.getElementById('apiStatus').textContent=v.trim()?'⬤ Configurada':'⬤ No configurada';
+  document.getElementById('apiStatus').className='api-status '+(v.trim()?'ok':'missing');
+}
+function toggleApiPanel(){document.getElementById('apiPanel').classList.toggle('hidden');}
+
+async function loadHistoricalData(){
+  try{
+    const r=await fetch('/data/analysis.json');
+    if(!r.ok)throw new Error(`HTTP ${r.status}`);
+    historicalData=await r.json();
+    renderHistoricalUI();
+  }catch(e){document.getElementById('patternTable').innerHTML=`<div class="error-banner">No se pudo cargar analysis.json: ${e.message}</div>`;}
+}
+
+async function loadLivePrices(){
+  document.getElementById('chartStatus').textContent='obteniendo precios...';
+  const urls=[
+    'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=2mo',
+    'https://query2.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=2mo',
+    `https://corsproxy.io/?url=${encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=2mo')}`,
+  ];
+  for(const url of urls){
+    try{
+      const r=await fetch(url,{headers:{'Accept':'application/json'}});
+      if(!r.ok)continue;
+      const d=await r.json();
+      const res=d?.chart?.result?.[0];
+      if(!res)continue;
+      liveprices=res.timestamp.map((t,i)=>({date:new Date(t*1000),close:res.indicators.quote[0].close[i]})).filter(p=>p.close!=null).slice(-45);
+      renderPriceChart();
+      renderLiveMetrics();
+      document.getElementById('chartStatus').textContent='Yahoo Finance · '+liveprices[liveprices.length-1].date.toLocaleDateString('es-ES');
+      return;
+    }catch(_){continue;}
+  }
+  document.getElementById('chartStatus').textContent='sin acceso a Yahoo Finance';
+  if(historicalData){
+    const t=historicalData.technicals;
+    document.getElementById('m-price').textContent=t.last_close?.toLocaleString('en-US')||'—';
+    document.getElementById('m-price-sub').textContent=`dato local: ${t.last_date}`;
+  }
+}
+
+function renderPriceChart(){
+  if(!liveprices||liveprices.length===0)return;
+  const recent=liveprices.slice(-30);
+  const labels=recent.map(p=>p.date.toLocaleDateString('es-ES',{day:'numeric',month:'short'}));
+  const closes=recent.map(p=>p.close);
+  const sma20=closes.map((_,i)=>i<19?null:closes.slice(i-19,i+1).reduce((a,b)=>a+b,0)/20);
+  if(priceChart)priceChart.destroy();
+  priceChart=new Chart(document.getElementById('priceChart'),{
+    data:{labels,datasets:[
+      {type:'line',label:'S&P 500',data:closes,borderColor:'#00c27a',borderWidth:2,pointRadius:0,pointHoverRadius:4,tension:0.3,fill:{target:'origin',above:'rgba(0,194,122,0.04)'},yAxisID:'y'},
+      {type:'line',label:'SMA 20',data:sma20,borderColor:'rgba(240,160,32,0.65)',borderWidth:1.5,borderDash:[4,4],pointRadius:0,tension:0.3,fill:false,yAxisID:'y'}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{backgroundColor:'#18181c',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,titleColor:'#8a8a96',bodyColor:'#e8e8ea',padding:10,
+          callbacks:{label:ctx=>ctx.dataset.label==='S&P 500'?` ${ctx.parsed.y.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`:ctx.parsed.y?` SMA20: ${ctx.parsed.y.toFixed(2)}`:''}}
+      },
+      scales:{
+        x:{grid:{display:false},ticks:{color:'#52525e',font:{size:9,family:'JetBrains Mono'},maxRotation:0,autoSkip:true,maxTicksLimit:8},border:{display:false}},
+        y:{position:'right',grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#52525e',font:{size:9,family:'JetBrains Mono'},callback:v=>v.toLocaleString('en-US')},border:{display:false}}
+      }
+    }
+  });
+}
+
+function renderLiveMetrics(){
+  if(!liveprices||liveprices.length<5)return;
+  const last=liveprices[liveprices.length-1];
+  const prev=liveprices[liveprices.length-2];
+  const d3=liveprices[liveprices.length-4];
+  const d30=liveprices[liveprices.length-Math.min(22,liveprices.length)];
+  const c1d=(last.close/prev.close-1)*100;
+  const c3d=(last.close/d3.close-1)*100;
+  const c1m=(last.close/d30.close-1)*100;
+  const pe=document.getElementById('m-price');
+  pe.textContent=last.close.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  pe.className='metric-value '+(c1d>=0?'positive':'negative');
+  document.getElementById('m-price-sub').textContent=`${c1d>=0?'+':''}${c1d.toFixed(2)}% hoy`;
+  const m3=document.getElementById('m-3d');
+  m3.textContent=`${c3d>=0?'+':''}${c3d.toFixed(2)}%`;
+  m3.className='metric-value '+(c3d<-0.5?'positive':c3d>1?'negative':'amber');
+  document.getElementById('m-3d-sub').textContent=c3d<-1?'¡Corrección!':c3d<0?'Ligera caída':'Subida reciente';
+  const m1=document.getElementById('m-1m');
+  m1.textContent=`${c1m>=0?'+':''}${c1m.toFixed(2)}%`;
+  m1.className='metric-value '+(c1m<-3?'positive':c1m>5?'negative':'amber');
+  document.getElementById('m-1m-sub').textContent=c1m<-3?'¡Corrección mensual!':c1m<0?'En negativo':'En positivo';
+}
+
+function computeSignal(){
+  const today=new Date();
+  const day=today.getDate();
+  const dom=historicalData?.day_of_month||{};
+  const bestH=historicalData?.best_days_historical||[];
+  const worstH=historicalData?.worst_days_historical||[];
+  const rsi=historicalData?.technicals?.rsi||50;
+  const isHistBest=bestH.includes(day);
+  const isHistWorst=worstH.includes(day);
+  const todayStats=dom[String(day)]||{};
+
+  let c3d=null,c1m=null;
+  if(liveprices&&liveprices.length>=5){
+    const last=liveprices[liveprices.length-1].close;
+    c3d=(last/liveprices[liveprices.length-4].close-1)*100;
+    c1m=(last/liveprices[liveprices.length-Math.min(22,liveprices.length)].close-1)*100;
+  }
+
+  let score=0;
+  const reasons=[];
+
+  // Caída reciente — clave para comprar barato
+  if(c3d!==null){
+    if(c3d<-3){score+=5;reasons.push(`Caída fuerte −${Math.abs(c3d).toFixed(1)}% en 3 días`);}
+    else if(c3d<-1.5){score+=3;reasons.push(`Corrección −${Math.abs(c3d).toFixed(1)}% en 3 días`);}
+    else if(c3d<-0.5){score+=1;reasons.push(`Ligera caída ${c3d.toFixed(1)}% en 3 días`);}
+    else if(c3d>2){score-=2;reasons.push(`Subida reciente +${c3d.toFixed(1)}% — caro`);}
+  }
+
+  // Caída mensual
+  if(c1m!==null){
+    if(c1m<-5){score+=3;reasons.push(`Mes muy negativo −${Math.abs(c1m).toFixed(1)}% — acumula`);}
+    else if(c1m<-2){score+=1;reasons.push(`Mes negativo ${c1m.toFixed(1)}%`);}
+  }
+
+  // RSI
+  if(rsi<30){score+=4;reasons.push(`RSI sobrevendido (${rsi.toFixed(0)})`);}
+  else if(rsi<40){score+=2;reasons.push(`RSI bajo (${rsi.toFixed(0)}) — posible rebote`);}
+  else if(rsi<50){score+=1;reasons.push(`RSI neutral-bajo (${rsi.toFixed(0)})`);}
+  else if(rsi>70){score-=1;reasons.push(`RSI alto — sobrecomprado`);}
+
+  // Ciclo mensual (días después del suelo = mejor entry)
+  if(day>=23&&day<=26){score+=2;reasons.push(`Suelo histórico del mes (días 23–26)`);}
+  else if(day<=3){score+=1;reasons.push(`Inicio de mes — flujos institucionales`);}
+  else if(isHistWorst&&c3d!==null&&c3d<0){score+=2;reasons.push(`Período débil histórico + caída real — buen entry`);}
+  else if(isHistBest&&(c3d===null||c3d>0)){score-=1;reasons.push(`Día históricamente fuerte — mercado caro`);}
+
+  let signal,cls,amount,amountSub;
+  if(score>=8){signal='OPORTUNIDAD EXCEPCIONAL';cls='green';amount='400€ + extra';amountSub='condiciones óptimas — acumula más';}
+  else if(score>=4){signal='BUEN MOMENTO PARA ENTRAR';cls='green';amount='400€';amountSub='entrada mensual base';}
+  else if(score>=1){signal='ESPERA UN PAR DE DÍAS';cls='amber';amount='Aguarda';amountSub='puede mejorar el precio';}
+  else{signal='EVITA INVERTIR HOY';cls='red';amount='Espera';amountSub='mercado en máximos recientes';}
+
+  const box=document.getElementById('signalBox');
+  box.className=`signal-box ${cls} fade-up`;
+  document.getElementById('signalTitle').textContent=signal;
+  document.getElementById('signalAmount').textContent=amount;
+  document.getElementById('signalAmountSub').textContent=amountSub;
+  document.getElementById('signalReasons').innerHTML=reasons.slice(0,4).map(r=>`<span class="signal-reason">${r}</span>`).join('');
+
+  // Señal día
+  const sigTxt=isHistBest?'FUERTE':isHistWorst?'DÉBIL':'NEUTRAL';
+  const sigCls=isHistBest?'positive':isHistWorst?'negative':'amber';
+  const avg=todayStats.avg_return??0;
+  document.getElementById('m-day').textContent=sigTxt;
+  document.getElementById('m-day').className='metric-value '+sigCls;
+  document.getElementById('m-day-sub').textContent=`día ${day} · ${avg>=0?'+':''}${avg}% hist.`;
+}
+
+function renderHistoricalUI(){
+  if(!historicalData)return;
+  const{meta,day_of_month,periods,technicals,best_days_historical,worst_days_historical}=historicalData;
+  const today=new Date().getDate();
+  const rsi=technicals?.rsi;
+  document.getElementById('m-rsi').textContent=rsi?rsi.toFixed(1):'—';
+  document.getElementById('m-rsi').className='metric-value '+(rsi>70?'negative':rsi<30?'positive':'amber');
+  document.getElementById('m-rsi-sub').textContent=rsi>70?'Sobrecomprado':rsi<30?'Sobrevendido':rsi<45?'Bajo — favorable':'Zona neutral';
+  const t=technicals||{};
+  document.getElementById('techDate').textContent=t.last_date||'';
+  document.getElementById('techGrid').innerHTML=[
+    ['MACD',t.macd_bullish?'▲ Alcista':'▼ Bajista',t.macd_bullish?'var(--green)':'var(--red)'],
+    ['Bollinger',`${t.bb_position_pct}%`,t.bb_position_pct<20?'var(--green)':t.bb_position_pct>80?'var(--red)':'var(--amber)'],
+    ['vs SMA 50',`${t.price_vs_sma50>=0?'+':''}${t.price_vs_sma50}%`,t.price_vs_sma50>=0?'var(--green)':'var(--red)'],
+    ['vs SMA 200',`${t.price_vs_sma200>=0?'+':''}${t.price_vs_sma200}%`,t.price_vs_sma200>=0?'var(--green)':'var(--red)'],
+    ['Momentum 20d',`${t.momentum_20d>=0?'+':''}${t.momentum_20d}%`,t.momentum_20d<-1?'var(--green)':t.momentum_20d>3?'var(--red)':'var(--amber)'],
+    ['Retorno 1 año',`${t.return_1y>=0?'+':''}${t.return_1y}%`,t.return_1y>=0?'var(--green)':'var(--red)'],
+  ].map(([l,v,c])=>`<div class="tech-item"><div class="tech-label">${l}</div><div class="tech-value" style="color:${c}">${v}</div></div>`).join('');
+
+  const maxAbs=Math.max(...(periods||[]).map(p=>Math.abs(p.avg_return)));
+  document.getElementById('patternTable').innerHTML=(periods||[]).map(p=>{
+    const pct=Math.abs(p.avg_return)/(maxAbs||1)*100;
+    const col=p.avg_return>=0?'var(--green)':'var(--red)';
+    return`<div class="pattern-row"><div class="pattern-period">${p.label}</div><div class="pattern-bar-wrap"><div class="pattern-bar" style="width:${pct}%;background:${col};opacity:.7"></div></div><div class="pattern-val ${p.avg_return>=0?'positive':'negative'}">${p.avg_return>=0?'+':''}${p.avg_return}%</div></div>`;
+  }).join('');
+
+  buildDomChart(day_of_month,today,best_days_historical,worst_days_historical);
+  buildCalendar(null,null,best_days_historical,worst_days_historical);
+}
+
+function buildDomChart(dom,today,bestDays,worstDays){
+  const labels=Array.from({length:31},(_,i)=>i+1);
+  const values=labels.map(d=>dom?.[String(d)]?.avg_return??0);
+  const colors=labels.map((d,i)=>d===today?'#f0a020':(bestDays||[]).includes(d)?'rgba(0,194,122,0.85)':(worstDays||[]).includes(d)?'rgba(240,64,64,0.75)':values[i]>=0?'rgba(0,194,122,0.5)':'rgba(240,64,64,0.45)');
+  if(domChart)domChart.destroy();
+  domChart=new Chart(document.getElementById('domChart'),{
+    type:'bar',
+    data:{labels,datasets:[{data:values,backgroundColor:colors,borderWidth:0,borderRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#18181c',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,titleColor:'#8a8a96',bodyColor:'#e8e8ea',padding:8,callbacks:{title:ctx=>`Día ${ctx[0].label}${ctx[0].dataIndex+1===today?' — HOY':''}`,label:ctx=>` ${ctx.parsed.y>=0?'+':''}${ctx.parsed.y.toFixed(4)}% medio real`}}},scales:{x:{grid:{display:false},ticks:{color:'#52525e',font:{size:8,family:'JetBrains Mono'},autoSkip:false,maxRotation:0},border:{display:false}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#52525e',font:{size:8,family:'JetBrains Mono'},callback:v=>v.toFixed(2)+'%'},border:{display:false}}}}
+  });
+}
+
+function buildCalendar(bestAI,avoidAI,bestHist,worstHist){
+  const now=new Date();
+  const today=now.getDate(),year=now.getFullYear(),month=now.getMonth();
+  const mn=now.toLocaleString('es-ES',{month:'long'});
+  const days=new Date(year,month+1,0).getDate();
+  const firstDow=new Date(year,month,1).getDay();
+  document.getElementById('calTitle').textContent=mn.charAt(0).toUpperCase()+mn.slice(1)+' '+year;
+  document.getElementById('calStatus').textContent=bestAI?'IA + histórico':'solo histórico';
+  const bAI=new Set(bestAI||[]),avAI=new Set(avoidAI||[]),bH=new Set(bestHist||[]),wH=new Set(worstHist||[]);
+  const grid=document.getElementById('calGrid');
+  grid.innerHTML='';
+  ['Do','Lu','Ma','Mi','Ju','Vi','Sá'].forEach(d=>{const h=document.createElement('div');h.className='cal-day-header';h.textContent=d;grid.appendChild(h);});
+  for(let i=0;i<firstDow;i++){const e=document.createElement('div');e.className='cal-day cal-empty';grid.appendChild(e);}
+  for(let d=1;d<=days;d++){
+    const c=document.createElement('div');c.classList.add('cal-day');
+    if(d<today)c.classList.add('cal-past');
+    else if(bAI.has(d))c.classList.add('cal-best');
+    else if(avAI.has(d))c.classList.add('cal-avoid');
+    else if(bH.has(d))c.classList.add('cal-good');
+    else if(wH.has(d))c.classList.add('cal-bad');
+    else c.classList.add('cal-neutral');
+    if(d===today)c.classList.add('cal-today');
+    c.textContent=d;grid.appendChild(c);
+  }
+}
+
+async function runAIAnalysis(){
+  const apiKey=localStorage.getItem('anthropic_api_key')||'';
+  if(!apiKey){toggleApiPanel();return;}
+  document.getElementById('analysisText').innerHTML='<div style="text-align:center;padding:16px"><div class="spinner"></div><div style="color:var(--text2);font-size:11px">Analizando en tiempo real...</div></div>';
+  const now=new Date(),day=now.getDate(),mn=now.toLocaleString('en-US',{month:'long'}),yr=now.getFullYear();
+  const t=historicalData?.technicals||{};
+  const bH=historicalData?.best_days_historical||[];
+  const wH=historicalData?.worst_days_historical||[];
+  const ds=historicalData?.day_of_month?.[String(day)]||{};
+  let priceCtx='';
+  if(liveprices&&liveprices.length>=5){
+    const last=liveprices[liveprices.length-1].close;
+    const c3d=((last/liveprices[liveprices.length-4].close-1)*100).toFixed(2);
+    const c1m=((last/liveprices[liveprices.length-Math.min(22,liveprices.length)].close-1)*100).toFixed(2);
+    priceCtx=`Precio Yahoo Finance: ${last.toFixed(2)} | Cambio 3d: ${c3d}% | Cambio 1m: ${c1m}%`;
+  }
+  const prompt=`Eres analista cuantitativo para inversor DCA largo plazo en S&P 500 (interés compuesto). Hoy ${mn} ${day}, ${yr}.
+DATOS REALES 1928–hoy: RSI:${t.rsi} | MACD alcista:${t.macd_bullish} | Bollinger:${t.bb_position_pct}% | vs SMA50:${t.price_vs_sma50}% | vs SMA200:${t.price_vs_sma200}% | Momentum 20d:${t.momentum_20d}% | Día ${day}: retorno histórico ${ds.avg_return}% | % positivos:${ds.positive_pct}% | Mejores días:${bH} | Peores:${wH} | ${priceCtx}
+Inversor pone 400€/mes base, puede añadir más si las condiciones son buenas. Objetivo: maximizar unidades acumuladas a largo plazo.
+Usa web search: precio S&P500 actual, VIX, 3 noticias clave, eventos del mes.
+JSON sin markdown:
+{"sp500_price":"string","sp500_change_pct":number,"vix":number,"market_sentiment":"bullish|neutral|bearish","today_signal":"good|neutral|bad","today_explanation":"string","news":[{"title":"string","sentiment":"positive|neutral|negative","impact":"string"}],"upcoming_events":["string"],"best_days_this_month":[integers],"avoid_days":[integers],"market_analysis":"string","recommendation":"recomendación concreta para DCA 400€/mes largo plazo","extra_investment":"si tiene sentido invertir más de 400€ este mes, cuánto y por qué. Si no, pon null","confidence":"high|medium|low","confidence_reason":"string"}`;
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:1200,tools:[{type:'web_search_20250305',name:'web_search'}],messages:[{role:'user',content:prompt}]})});
+    if(!r.ok){const e=await r.json().catch(()=>{});throw new Error(e?.error?.message||`HTTP ${r.status}`);}
+    const data=await r.json();
+    const tb=data.content.find(b=>b.type==='text');
+    if(!tb)throw new Error('Sin texto');
+    let raw=tb.text.trim().replace(/```json|```/g,'').trim();
+    const s=raw.indexOf('{'),e=raw.lastIndexOf('}')+1;
+    const result=JSON.parse(raw.slice(s,e));
+    renderAIResults(result,day,mn);
+  }catch(err){document.getElementById('analysisText').innerHTML=`<div class="error-banner">${err.message}</div>`;}
+}
+
+function renderAIResults(data,day,mn){
+  const chg=parseFloat(data.sp500_change_pct),vix=parseFloat(data.vix);
+  document.getElementById('m-price').textContent=data.sp500_price;
+  document.getElementById('m-price').className='metric-value '+(chg>=0?'positive':'negative');
+  document.getElementById('m-price-sub').textContent=`${chg>=0?'+':''}${chg.toFixed(2)}% · VIX ${vix.toFixed(1)}`;
+  document.getElementById('analysisText').innerHTML=`
+    <p style="margin-bottom:10px">${data.market_analysis}</p>
+    <div style="padding:9px 11px;background:var(--bg3);border-radius:var(--radius);border-left:2px solid var(--amber);margin-bottom:10px">
+      <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px">Hoy específicamente</div>
+      <div style="font-size:11px;color:var(--text2)">${data.today_explanation}</div>
+    </div>
+    ${data.extra_investment&&data.extra_investment!=='null'?`<div style="padding:9px 11px;background:var(--green-bg);border-radius:var(--radius);border-left:2px solid var(--green)"><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px">¿Invertir más de 400€?</div><div style="font-size:11px;color:var(--green)">${data.extra_investment}</div></div>`:''}
+    ${(data.upcoming_events||[]).length?`<div style="margin-top:10px">${data.upcoming_events.slice(0,3).map(e=>`<div style="font-size:10px;color:var(--text3);padding:3px 0;border-bottom:1px solid var(--border)">${e}</div>`).join('')}</div>`:''}`;
+  document.getElementById('analysisTs').textContent=new Date().toLocaleTimeString('es-ES');
+  const sc={positive:'var(--green)',neutral:'var(--text3)',negative:'var(--red)'};
+  document.getElementById('newsItems').innerHTML=(data.news||[]).map(n=>`<div class="news-item"><div class="news-title">${n.title}</div><div class="news-meta"><span class="dot" style="background:${sc[n.sentiment]||'var(--text3)'}"></span><span style="color:${sc[n.sentiment]||'var(--text3)'}">${n.sentiment}</span><span style="color:var(--text3)">·</span><span style="color:var(--text3)">${n.impact}</span></div></div>`).join('');
+  document.getElementById('newsTs').textContent=new Date().toLocaleTimeString('es-ES');
+  buildCalendar(data.best_days_this_month,data.avoid_days,historicalData?.best_days_historical,historicalData?.worst_days_historical);
+  const recClass=data.today_signal==='good'?'':data.today_signal==='bad'?'danger':'warn';
+  const shortMn=mn.slice(0,3);
+  const bPills=(data.best_days_this_month||[]).slice(0,5).map(d2=>`<span class="day-pill good${d2===day?' today':''}">${shortMn} ${d2}${d2===day?' ←':''}</span>`).join('');
+  const avPills=(data.avoid_days||[]).slice(0,4).map(d2=>`<span class="day-pill bad">${shortMn} ${d2}</span>`).join('');
+  document.getElementById('recommendationBox').innerHTML=`
+    <div class="rec-box ${recClass}"><div class="rec-label">Recomendación IA para tu DCA</div><div class="rec-text">${data.recommendation}</div></div>
+    ${bPills?`<div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Mejores días restantes</div><div class="days-row">${bPills}</div>`:''}
+    ${avPills?`<div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin:10px 0 6px">Evitar</div><div class="days-row">${avPills}</div>`:''}
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:10px;color:var(--text3)">${data.confidence_reason||''}</div>`;
+}
+
+async function runAll(){
+  const btn=document.getElementById('mainBtn');
+  btn.disabled=true;btn.textContent='⏳ Actualizando...';
+  await loadLivePrices();
+  computeSignal();
+  await runAIAnalysis();
+  btn.disabled=false;btn.textContent='↻ Actualizar todo';
+}
+</script>
+</body>
+</html>
